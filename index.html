@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="icon" href="data:," />
+  <title>花朵小鎮電玩店與書店 - 3D 冒險</title>
+  <style>
+    /* 全螢幕重設與禁止手機誤觸縮放 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1b2432;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+
+    /* Three.js 畫布容器 */
+    #town-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 左上角操作說明與狀態列 */
+    #hud-top {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    /* 開門提示氣泡 */
+    #door-prompt {
+      position: fixed;
+      top: 22%;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      display: none;
+      background: rgba(250, 204, 21, 0.96);
+      color: #1e293b;
+      font-weight: 700;
+      font-size: 16px;
+      padding: 10px 20px;
+      border-radius: 999px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+      pointer-events: none;
+    }
+
+    /* 闖關完成與得分橫幅 */
+    #result-banner {
+      position: fixed;
+      top: 18%;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: none;
+      background: linear-gradient(135deg, #16a34a, #0d9488);
+      color: #ffffff;
+      padding: 16px 28px;
+      border-radius: 16px;
+      text-align: center;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+      border: 2px solid rgba(255, 255, 255, 0.45);
+    }
+
+    #result-banner h2 {
+      font-size: 24px;
+      margin-bottom: 6px;
+    }
+
+    #result-banner p {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    /* p5.js 遊戲全螢幕容器（進入電玩店或書店後顯示） */
+    #game-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      background: #090d16;
+    }
+
+    #game-frame {
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+
+    /* 手機與觸控裝置控制面板 */
+    #mobile-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 22;
+      pointer-events: none;
+    }
+
+    .dpad {
+      position: fixed;
+      bottom: 22px;
+      left: 22px;
+      width: 156px;
+      height: 156px;
+      pointer-events: auto;
+    }
+
+    .ctrl-btn {
+      position: absolute;
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(30, 41, 59, 0.85);
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ctrl-btn:active,
+    .ctrl-btn.active {
+      background: rgba(59, 130, 246, 0.92);
+      transform: scale(0.95);
+    }
+
+    #btn-up    { top: 0; left: 52px; }
+    #btn-down  { bottom: 0; left: 52px; }
+    #btn-left  { top: 52px; left: 0; }
+    #btn-right { top: 52px; right: 0; }
+
+    #btn-door {
+      position: fixed;
+      bottom: 36px;
+      right: 24px;
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      border: 2px solid rgba(250, 204, 21, 0.85);
+      background: rgba(234, 179, 8, 0.92);
+      color: #0f172a;
+      font-size: 17px;
+      font-weight: 800;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #btn-door:active,
+    #btn-door.active {
+      background: #fde047;
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body>
+  <div id="town-container"></div>
+
+  <div id="hud-top">
+    <div><strong>花朵小鎮</strong>｜WASD / 方向鍵移動，靠近電玩店或書店按 <strong>E</strong> 或點「開門」</div>
+    <div id="score-hud">目前得分：尚未挑戰</div>
+  </div>
+
+  <div id="door-prompt">按下 E 或點擊「開門」進入</div>
+
+  <div id="result-banner">
+    <h2 id="result-title-text">🎉 闖關完成！</h2>
+    <p id="result-score-text">本次得分：0 分</p>
+  </div>
+
+  <div id="mobile-controls">
+    <div class="dpad">
+      <button id="btn-up" class="ctrl-btn" aria-label="向上">▲</button>
+      <button id="btn-down" class="ctrl-btn" aria-label="向下">▼</button>
+      <button id="btn-left" class="ctrl-btn" aria-label="向左">◀</button>
+      <button id="btn-right" class="ctrl-btn" aria-label="向右">▶</button>
+    </div>
+    <button id="btn-door" aria-label="開門">開門</button>
+  </div>
+
+  <div id="game-overlay">
+    <iframe id="game-frame" src="about:blank" title="闖關遊戲"></iframe>
+  </div>
+
+  <script type="module">
+    import * as THREE from './lib/three.module.js';
+
+    // ==================== 1. 場景、相機與渲染器初始化 ====================
+    const container = document.getElementById('town-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.Fog(0x87ceeb, 45, 105);
+
+    const camera = new THREE.PerspectiveCamera(
+      58,
+      window.innerWidth / window.innerHeight,
+      0.2,
+      160
+    );
+
+    const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.BasicShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+    dirLight.position.set(20, 32, 16);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 95;
+    const d = 34;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // ==================== 2. 小鎮邊界、道路與建築碰撞資料 ====================
+    const TOWN_HALF_SIZE = 32;
+    const colliders = [];
+
+    function registerCollider(x, z, width, depth) {
+      colliders.push({
+        minX: x - width / 2,
+        maxX: x + width / 2,
+        minZ: z - depth / 2,
+        maxZ: z + depth / 2
+      });
+    }
+
+    const groundGeo = new THREE.PlaneGeometry(TOWN_HALF_SIZE * 2 + 12, TOWN_HALF_SIZE * 2 + 12);
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x6ee7b7 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const roadMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(8, TOWN_HALF_SIZE * 2), roadMat);
+    roadNS.rotation.x = -Math.PI / 2;
+    roadNS.position.y = 0.02;
+    roadNS.receiveShadow = true;
+    scene.add(roadNS);
+
+    const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(TOWN_HALF_SIZE * 2, 8), roadMat);
+    roadEW.rotation.x = -Math.PI / 2;
+    roadEW.position.y = 0.025;
+    roadEW.receiveShadow = true;
+    scene.add(roadEW);
+
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const dashGeoNS = new THREE.PlaneGeometry(0.28, 2.4);
+    const dashGeoEW = new THREE.PlaneGeometry(2.4, 0.28);
+
+    for (let z = -26; z <= 26; z += 6) {
+      const dash = new THREE.Mesh(dashGeoNS, lineMat);
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set(0, 0.035, z);
+      scene.add(dash);
+    }
+    for (let x = -26; x <= 26; x += 6) {
+      const dash = new THREE.Mesh(dashGeoEW, lineMat);
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set(x, 0.035, 0);
+      scene.add(dash);
+    }
+
+    const winMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd });
+    const winGeo = new THREE.BoxGeometry(1.3, 1.3, 0.2);
+
+    // 建造一般房子輔助函式
+    function createHouse({ x, z, width, height, depth, wallColor, roofColor }) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+
+      const wallMat = new THREE.MeshLambertMaterial({ color: wallColor });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wallMat);
+      body.position.y = height / 2;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(body);
+
+      const roofMat = new THREE.MeshLambertMaterial({ color: roofColor });
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(Math.max(width, depth) * 0.78, height * 0.55, 4),
+        roofMat
+      );
+      roof.position.y = height + (height * 0.55) / 2;
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      group.add(roof);
+
+      const win1 = new THREE.Mesh(winGeo, winMat);
+      win1.position.set(-width * 0.24, height * 0.55, depth / 2 + 0.05);
+      const win2 = win1.clone();
+      win2.position.x = width * 0.24;
+      group.add(win1, win2);
+
+      scene.add(group);
+      registerCollider(x, z, width, depth);
+      return group;
+    }
+
+    // 建造 3 棟一般房子
+    createHouse({ x: -13, z: -12, width: 8, height: 5.2, depth: 7, wallColor: 0xfde68a, roofColor: 0xdc2626 });
+    createHouse({ x: 13,  z: -12, width: 8.5, height: 5.8, depth: 7.5, wallColor: 0xfbcfe8, roofColor: 0x7c3aed });
+    createHouse({ x: -13, z: 13,  width: 8, height: 5.0, depth: 7, wallColor: 0xbfdbfe, roofColor: 0x0284c7 });
+
+    // ==================== 3. 建造互動商店（電玩店 + 書店）輔助函式 ====================
+    function createInteractiveShop({
+      id,
+      label,
+      signText,
+      x,
+      z,
+      width = 10,
+      height = 6.2,
+      depth = 8,
+      wallColor,
+      roofColor,
+      signBgColor,
+      signBorderColor,
+      signTextColor,
+      doorColor
+    }) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+
+      const doorWidth = 2.4;
+      const doorHeight = 3.2;
+      const wallThickness = 0.6;
+      const sideWallW = (width - doorWidth) / 2;
+
+      const wallMat = new THREE.MeshLambertMaterial({ color: wallColor });
+      const roofMat = new THREE.MeshLambertMaterial({ color: roofColor });
+
+      const frontLeftWall = new THREE.Mesh(
+        new THREE.BoxGeometry(sideWallW, height, wallThickness),
+        wallMat
+      );
+      frontLeftWall.position.set(-(doorWidth / 2 + sideWallW / 2), height / 2, depth / 2 - wallThickness / 2);
+      frontLeftWall.castShadow = true;
+      frontLeftWall.receiveShadow = true;
+
+      const frontRightWall = frontLeftWall.clone();
+      frontRightWall.position.x = doorWidth / 2 + sideWallW / 2;
+
+      const frontTopWall = new THREE.Mesh(
+        new THREE.BoxGeometry(doorWidth, height - doorHeight, wallThickness),
+        wallMat
+      );
+      frontTopWall.position.set(0, doorHeight + (height - doorHeight) / 2, depth / 2 - wallThickness / 2);
+      frontTopWall.castShadow = true;
+
+      const backWall = new THREE.Mesh(
+        new THREE.BoxGeometry(width, height, wallThickness),
+        wallMat
+      );
+      backWall.position.set(0, height / 2, -depth / 2 + wallThickness / 2);
+      backWall.castShadow = true;
+
+      const leftWall = new THREE.Mesh(
+        new THREE.BoxGeometry(wallThickness, height, depth),
+        wallMat
+      );
+      leftWall.position.set(-width / 2 + wallThickness / 2, height / 2, 0);
+      leftWall.castShadow = true;
+
+      const rightWall = leftWall.clone();
+      rightWall.position.x = width / 2 - wallThickness / 2;
+
+      const shopRoof = new THREE.Mesh(
+        new THREE.BoxGeometry(width + 0.8, 0.7, depth + 0.8),
+        roofMat
+      );
+      shopRoof.position.set(0, height + 0.35, 0);
+      shopRoof.castShadow = true;
+
+      const signCanvas = document.createElement('canvas');
+      signCanvas.width = 512;
+      signCanvas.height = 128;
+      const sCtx = signCanvas.getContext('2d');
+      sCtx.fillStyle = signBgColor;
+      sCtx.fillRect(0, 0, 512, 128);
+      sCtx.strokeStyle = signBorderColor;
+      sCtx.lineWidth = 8;
+      sCtx.strokeRect(8, 8, 496, 112);
+      sCtx.fillStyle = signTextColor;
+      sCtx.font = 'bold 50px "Microsoft JhengHei", sans-serif';
+      sCtx.textAlign = 'center';
+      sCtx.textBaseline = 'middle';
+      sCtx.fillText(signText, 256, 66);
+
+      const signTexture = new THREE.CanvasTexture(signCanvas);
+      const signMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(6.6, 1.5, 0.3),
+        new THREE.MeshBasicMaterial({ map: signTexture })
+      );
+      signMesh.position.set(0, height + 1.35, depth / 2 - 0.3);
+
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(-doorWidth / 2, 0, depth / 2 - wallThickness / 2);
+
+      const doorPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(doorWidth, doorHeight, 0.18),
+        new THREE.MeshLambertMaterial({ color: doorColor })
+      );
+      doorPanel.position.set(doorWidth / 2, doorHeight / 2, 0);
+      doorPanel.castShadow = true;
+      doorPivot.add(doorPanel);
+
+      const handle = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      handle.position.set(doorWidth - 0.3, doorHeight * 0.48, 0.14);
+      doorPivot.add(handle);
+
+      group.add(
+        frontLeftWall,
+        frontRightWall,
+        frontTopWall,
+        backWall,
+        leftWall,
+        rightWall,
+        shopRoof,
+        signMesh,
+        doorPivot
+      );
+      scene.add(group);
+
+      registerCollider(x - (doorWidth / 2 + sideWallW / 2), z + depth / 2 - wallThickness / 2, sideWallW, wallThickness);
+      registerCollider(x + (doorWidth / 2 + sideWallW / 2), z + depth / 2 - wallThickness / 2, sideWallW, wallThickness);
+      registerCollider(x, z - depth / 2 + wallThickness / 2, width, wallThickness);
+      registerCollider(x - width / 2 + wallThickness / 2, z, wallThickness, depth);
+      registerCollider(x + width / 2 - wallThickness / 2, z, wallThickness, depth);
+
+      return {
+        id,
+        label,
+        x,
+        z,
+        width,
+        depth,
+        doorPivot,
+        openProgress: 0,
+        isOpening: false
+      };
+    }
+
+    const arcadeShop = createInteractiveShop({
+      id: 'arcade',
+      label: '電玩店',
+      signText: '電玩店 ARCADE',
+      x: 12,
+      z: 11,
+      wallColor: 0x1e1b4b,
+      roofColor: 0xf43f5e,
+      signBgColor: '#090d16',
+      signBorderColor: '#facc15',
+      signTextColor: '#fde047',
+      doorColor: 0xf59e0b
+    });
+
+    const bookShop = createInteractiveShop({
+      id: 'bookstore',
+      label: '書店',
+      signText: '書店 BOOKSTORE',
+      x: 0,
+      z: -14,
+      wallColor: 0x3b2f2f,
+      roofColor: 0x059669,
+      signBgColor: '#fefce8',
+      signBorderColor: '#15803d',
+      signTextColor: '#14532d',
+      doorColor: 0xd97706
+    });
+
+    const interactiveShops = [arcadeShop, bookShop];
+
+    // ==================== 4. 建造花朵花園（無樹林，改為多色花圃與大量花朵） ====================
+    const stemMat = new THREE.MeshLambertMaterial({ color: 0x16a34a });
+    const stemGeo = new THREE.CylinderGeometry(0.05, 0.07, 0.75, 5);
+    const centerGeo = new THREE.SphereGeometry(0.14, 6, 6);
+    const centerMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+    const petalColors = [0xf43f5e, 0xfb7185, 0xc084fc, 0x38bdf8, 0xfbbf24, 0xf97316];
+    const petalMaterials = petalColors.map((hex) => new THREE.MeshLambertMaterial({ color: hex }));
+    const petalGeo = new THREE.SphereGeometry(0.18, 6, 6);
+    petalGeo.scale(1.15, 0.55, 1.15);
+
+    const flowerBedBorderMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
+    const flowerBedSoilMat = new THREE.MeshLambertMaterial({ color: 0x4d7c0f });
+    const animatedFlowers = [];
+
+    function createSingleFlower(x, z, colorIdx, phaseOffset = 0) {
+      const fGroup = new THREE.Group();
+      fGroup.position.set(x, 0, z);
+
+      const stem = new THREE.Mesh(stemGeo, stemMat);
+      stem.position.y = 0.375;
+      fGroup.add(stem);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.y = 0.78;
+
+      const mat = petalMaterials[colorIdx % petalMaterials.length];
+      for (let p = 0; p < 5; p++) {
+        const angle = (p / 5) * Math.PI * 2;
+        const petal = new THREE.Mesh(petalGeo, mat);
+        petal.position.set(Math.cos(angle) * 0.16, 0, Math.sin(angle) * 0.16);
+        headGroup.add(petal);
+      }
+
+      const center = new THREE.Mesh(centerGeo, centerMat);
+      center.position.y = 0.04;
+      headGroup.add(center);
+
+      fGroup.add(headGroup);
+      scene.add(fGroup);
+
+      animatedFlowers.push({
+        headGroup,
+        phase: phaseOffset
+      });
+    }
+
+    function createFlowerBed(cx, cz, width, depth, colorSeed = 0) {
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(width, 0.14, depth), flowerBedSoilMat);
+      soil.position.set(cx, 0.07, cz);
+      soil.receiveShadow = true;
+      scene.add(soil);
+
+      const borderT = 0.24;
+      const borderH = 0.22;
+      const north = new THREE.Mesh(new THREE.BoxGeometry(width + borderT * 2, borderH, borderT), flowerBedBorderMat);
+      north.position.set(cx, borderH / 2, cz - depth / 2 - borderT / 2);
+      const south = north.clone();
+      south.position.z = cz + depth / 2 + borderT / 2;
+
+      const west = new THREE.Mesh(new THREE.BoxGeometry(borderT, borderH, depth), flowerBedBorderMat);
+      west.position.set(cx - width / 2 - borderT / 2, borderH / 2, cz);
+      const east = west.clone();
+      east.position.x = cx + width / 2 + borderT / 2;
+
+      scene.add(north, south, west, east);
+      registerCollider(cx, cz, width + borderT * 2, depth + borderT * 2);
+
+      // 在花圃內鋪滿整齊又豐富的花朵
+      const cols = Math.max(2, Math.floor(width / 1.35));
+      const rows = Math.max(2, Math.floor(depth / 1.35));
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const fx = cx - width / 2 + ((c + 0.5) * width) / cols;
+          const fz = cz - depth / 2 + ((r + 0.5) * depth) / rows;
+          createSingleFlower(fx, fz, colorSeed + r + c, (r * 0.7 + c * 1.1));
+        }
+      }
+    }
+
+    // 規劃多座花圃（避開十字道路與電玩店/書店門口）
+    const flowerBeds = [
+      { x: -13, z: -22, w: 8, d: 4.5, seed: 0 },
+      { x: 13,  z: -22, w: 8, d: 4.5, seed: 1 },
+      { x: -23, z: -12, w: 4.5, d: 7, seed: 2 },
+      { x: 23,  z: -12, w: 4.5, d: 7, seed: 3 },
+      { x: -23, z: 12,  w: 4.5, d: 7, seed: 4 },
+      { x: 23,  z: 18,  w: 5.5, d: 5, seed: 5 },
+      { x: -13, z: 22,  w: 8, d: 4.5, seed: 1 },
+      { x: 6.5, z: 17,  w: 3.2, d: 3.2, seed: 2 }
+    ];
+    flowerBeds.forEach((b) => createFlowerBed(b.x, b.z, b.w, b.d, b.seed));
+
+    // 草地上散落更多小花叢
+    const scatteredFlowers = [
+      [-6, -6, 0], [-8, -6, 2], [-6, -8, 4],
+      [6, -7, 1], [8, -7, 3], [6, -9, 5],
+      [-6, 7, 2], [-8, 7, 4], [-6, 9, 0],
+      [6, 7, 3], [8, 7, 5], [16, 6, 1],
+      [-18, -3, 4], [-18, 3, 2], [18, -3, 0], [18, 3, 3],
+      [-3, -23, 1], [3, -23, 4], [-3, 23, 2], [3, 23, 5]
+    ];
+    scatteredFlowers.forEach(([x, z, c], idx) => createSingleFlower(x, z, c, idx * 0.8));
+
+    // ==================== 5. 建立主角（含可擺動的手臂與雙腿） ====================
+    const hero = new THREE.Group();
+    hero.position.set(0, 0, 14);
+
+    const shirtMat = new THREE.MeshLambertMaterial({ color: 0x3b82f6 });
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xfdba74 });
+    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const hairMat = new THREE.MeshLambertMaterial({ color: 0x292524 });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.45), shirtMat);
+    torso.position.y = 1.55;
+    torso.castShadow = true;
+    hero.add(torso);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.68), skinMat);
+    head.position.y = 2.48;
+    head.castShadow = true;
+    hero.add(head);
+
+    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.25, 0.72), hairMat);
+    hair.position.y = 2.78;
+    hero.add(hair);
+
+    const armGeo = new THREE.BoxGeometry(0.26, 0.95, 0.28);
+    const leftArmPivot = new THREE.Group();
+    leftArmPivot.position.set(-0.56, 2.02, 0);
+    const leftArmMesh = new THREE.Mesh(armGeo, shirtMat);
+    leftArmMesh.position.y = -0.4;
+    leftArmPivot.add(leftArmMesh);
+    hero.add(leftArmPivot);
+
+    const rightArmPivot = new THREE.Group();
+    rightArmPivot.position.set(0.56, 2.02, 0);
+    const rightArmMesh = new THREE.Mesh(armGeo, shirtMat);
+    rightArmMesh.position.y = -0.4;
+    rightArmPivot.add(rightArmMesh);
+    hero.add(rightArmPivot);
+
+    const legGeo = new THREE.BoxGeometry(0.32, 1.0, 0.34);
+    const leftLegPivot = new THREE.Group();
+    leftLegPivot.position.set(-0.22, 1.0, 0);
+    const leftLegMesh = new THREE.Mesh(legGeo, pantsMat);
+    leftLegMesh.position.y = -0.5;
+    leftLegPivot.add(leftLegMesh);
+    hero.add(leftLegPivot);
+
+    const rightLegPivot = new THREE.Group();
+    rightLegPivot.position.set(0.22, 1.0, 0);
+    const rightLegMesh = new THREE.Mesh(legGeo, pantsMat);
+    rightLegMesh.position.y = -0.5;
+    rightLegPivot.add(rightLegMesh);
+    hero.add(rightLegPivot);
+
+    scene.add(hero);
+
+    // ==================== 6. 控制狀態、門動畫與進出店流程 ====================
+    const keys = {};
+    const touchInput = { up: false, down: false, left: false, right: false };
+
+    let activeShop = null;
+    let isEnteringShop = false;
+    let isExitingShop = false;
+    let exitRunTimer = 0;
+    let walkCycle = 0;
+
+    const doorPromptEl = document.getElementById('door-prompt');
+    const gameOverlayEl = document.getElementById('game-overlay');
+    const gameFrameEl = document.getElementById('game-frame');
+    const resultBannerEl = document.getElementById('result-banner');
+    const resultTitleTextEl = document.getElementById('result-title-text');
+    const resultScoreTextEl = document.getElementById('result-score-text');
+    const scoreHudEl = document.getElementById('score-hud');
+
+    function getShopDoorWorldPos(shop) {
+      return new THREE.Vector3(
+        shop.x,
+        0,
+        shop.z + shop.depth / 2 + 0.6
+      );
+    }
+
+    function findNearbyShop() {
+      for (const shop of interactiveShops) {
+        const doorPos = getShopDoorWorldPos(shop);
+        const dist = Math.hypot(hero.position.x - doorPos.x, hero.position.z - doorPos.z);
+        if (dist < 3.4) {
+          return shop;
+        }
+      }
+      return null;
+    }
+
+    function triggerOpenDoor() {
+      if (isEnteringShop || isExitingShop || gameOverlayEl.style.display === 'block') return;
+      const nearby = findNearbyShop();
+      if (!nearby) return;
+      activeShop = nearby;
+      nearby.isOpening = true;
+      doorPromptEl.style.display = 'none';
+    }
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k === 'e' || e.key === ' ') {
+        triggerOpenDoor();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    function bindHoldButton(btnId, dirKey) {
+      const btn = document.getElementById(btnId);
+      const setState = (active) => {
+        touchInput[dirKey] = active;
+        btn.classList.toggle('active', active);
+      };
+      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); setState(true); });
+      btn.addEventListener('pointerup', () => setState(false));
+      btn.addEventListener('pointerleave', () => setState(false));
+      btn.addEventListener('pointercancel', () => setState(false));
+    }
+
+    bindHoldButton('btn-up', 'up');
+    bindHoldButton('btn-down', 'down');
+    bindHoldButton('btn-left', 'left');
+    bindHoldButton('btn-right', 'right');
+
+    const doorBtn = document.getElementById('btn-door');
+    doorBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      doorBtn.classList.add('active');
+      triggerOpenDoor();
+    });
+    doorBtn.addEventListener('pointerup', () => doorBtn.classList.remove('active'));
+    doorBtn.addEventListener('pointerleave', () => doorBtn.classList.remove('active'));
+
+    function canMoveTo(nextX, nextZ) {
+      const radius = 0.55;
+      if (
+        nextX < -TOWN_HALF_SIZE + radius ||
+        nextX > TOWN_HALF_SIZE - radius ||
+        nextZ < -TOWN_HALF_SIZE + radius ||
+        nextZ > TOWN_HALF_SIZE - radius
+      ) {
+        return false;
+      }
+
+      for (const box of colliders) {
+        if (
+          nextX + radius > box.minX &&
+          nextX - radius < box.maxX &&
+          nextZ + radius > box.minZ &&
+          nextZ - radius < box.maxZ
+        ) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function enterShopGame(shop) {
+      isEnteringShop = false;
+      gameOverlayEl.style.display = 'block';
+      gameFrameEl.onload = () => {
+        try {
+          gameFrameEl.contentWindow.focus();
+        } catch (err) {}
+      };
+      gameFrameEl.src = `./game/index.html?mode=${encodeURIComponent(shop.id)}&t=${Date.now()}`;
+    }
+
+    window.addEventListener('message', (event) => {
+      const data = event.data;
+      if (!data || data.type !== 'ARCADE_COMPLETED') return;
+
+      const finalScore = typeof data.score === 'number' ? data.score : 0;
+      const modeName = data.mode === 'bookstore' ? '書店國文闖關' : '電玩店闖關';
+      const targetShop = activeShop || arcadeShop;
+
+      gameOverlayEl.style.display = 'none';
+      gameFrameEl.src = 'about:blank';
+      window.focus();
+
+      activeShop = targetShop;
+      hero.position.set(targetShop.x, 0, targetShop.z + targetShop.depth / 2 - 0.5);
+      hero.rotation.y = 0;
+      targetShop.openProgress = 1;
+      targetShop.doorPivot.rotation.y = -Math.PI * 0.58;
+      isExitingShop = true;
+      exitRunTimer = 0;
+
+      scoreHudEl.textContent = `最近得分（${modeName}）：${finalScore} 分`;
+      resultTitleTextEl.textContent = `🎉 ${modeName}完成！`;
+      resultScoreTextEl.textContent = `本次得分：${finalScore} 分`;
+      resultBannerEl.style.display = 'block';
+
+      clearTimeout(window.__resultBannerTimer);
+      window.__resultBannerTimer = setTimeout(() => {
+        resultBannerEl.style.display = 'none';
+      }, 6000);
+    });
+
+    function updateLimbSwing(isMoving, dt, speedMultiplier = 1) {
+      if (isMoving) {
+        walkCycle += dt * 11 * speedMultiplier;
+        const swing = Math.sin(walkCycle) * 0.75;
+        leftArmPivot.rotation.x = swing;
+        rightArmPivot.rotation.x = -swing;
+        leftLegPivot.rotation.x = -swing;
+        rightLegPivot.rotation.x = swing;
+      } else {
+        walkCycle = 0;
+        leftArmPivot.rotation.x *= 0.8;
+        rightArmPivot.rotation.x *= 0.8;
+        leftLegPivot.rotation.x *= 0.8;
+        rightLegPivot.rotation.x *= 0.8;
+      }
+    }
+
+    // ==================== 7. 主迴圈 ====================
+    const clock = new THREE.Clock();
+    const desiredCamPos = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      if (gameOverlayEl.style.display === 'block') {
+        clock.getDelta();
+        return;
+      }
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // 讓花朵花冠隨微風輕輕搖曳
+      for (let i = 0; i < animatedFlowers.length; i++) {
+        const f = animatedFlowers[i];
+        f.headGroup.rotation.z = Math.sin(elapsed * 2.2 + f.phase) * 0.12;
+        f.headGroup.rotation.x = Math.cos(elapsed * 1.8 + f.phase) * 0.08;
+      }
+
+      const nearbyShop = findNearbyShop();
+      for (const shop of interactiveShops) {
+        const shouldKeepOpen =
+          (activeShop === shop && (shop.isOpening || isEnteringShop || isExitingShop)) ||
+          nearbyShop === shop;
+        if (shouldKeepOpen) {
+          shop.openProgress = Math.min(1, shop.openProgress + dt * 3.5);
+        } else {
+          shop.openProgress = Math.max(0, shop.openProgress - dt * 2.5);
+        }
+        shop.doorPivot.rotation.y = -shop.openProgress * (Math.PI * 0.58);
+      }
+
+      let moving = false;
+
+      if (isExitingShop && activeShop) {
+        exitRunTimer += dt;
+        const runSpeed = 8.5;
+        hero.position.z += runSpeed * dt;
+        hero.rotation.y = 0;
+        moving = true;
+        updateLimbSwing(true, dt, 1.45);
+        doorPromptEl.style.display = 'none';
+
+        if (exitRunTimer >= 0.55) {
+          isExitingShop = false;
+          activeShop = null;
+        }
+      } else if (activeShop && (activeShop.isOpening || isEnteringShop)) {
+        doorPromptEl.style.display = 'none';
+        if (activeShop.openProgress >= 0.75) {
+          activeShop.isOpening = false;
+          isEnteringShop = true;
+        }
+        if (isEnteringShop) {
+          const targetZ = activeShop.z + activeShop.depth / 2 - 1.2;
+          const dx = activeShop.x - hero.position.x;
+          const dz = targetZ - hero.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.15) {
+            hero.position.x += (dx / dist) * 5 * dt;
+            hero.position.z += (dz / dist) * 5 * dt;
+            hero.rotation.y = Math.atan2(dx, dz);
+            moving = true;
+          } else {
+            enterShopGame(activeShop);
+          }
+        }
+        updateLimbSwing(moving, dt, 1);
+      } else {
+        let moveX = 0;
+        let moveZ = 0;
+
+        if (keys['w'] || keys['arrowup'] || touchInput.up) moveZ -= 1;
+        if (keys['s'] || keys['arrowdown'] || touchInput.down) moveZ += 1;
+        if (keys['a'] || keys['arrowleft'] || touchInput.left) moveX -= 1;
+        if (keys['d'] || keys['arrowright'] || touchInput.right) moveX += 1;
+
+        if (moveX !== 0 || moveZ !== 0) {
+          const len = Math.hypot(moveX, moveZ);
+          moveX /= len;
+          moveZ /= len;
+
+          const speed = 7.2;
+          const nextX = hero.position.x + moveX * speed * dt;
+          const nextZ = hero.position.z + moveZ * speed * dt;
+
+          if (canMoveTo(nextX, hero.position.z)) {
+            hero.position.x = nextX;
+            moving = true;
+          }
+          if (canMoveTo(hero.position.x, nextZ)) {
+            hero.position.z = nextZ;
+            moving = true;
+          }
+
+          hero.rotation.y = Math.atan2(moveX, moveZ);
+        }
+
+        updateLimbSwing(moving, dt, 1);
+
+        if (nearbyShop) {
+          doorPromptEl.textContent = `按下 E 或點擊「開門」進入${nearbyShop.label}`;
+          doorPromptEl.style.display = 'block';
+        } else {
+          doorPromptEl.style.display = 'none';
+        }
+      }
+
+      desiredCamPos.set(hero.position.x, hero.position.y + 6.5, hero.position.z + 9.5);
+      camera.position.lerp(desiredCamPos, 1 - Math.exp(-8 * dt));
+      camera.lookAt(hero.position.x, hero.position.y + 1.6, hero.position.z - 1.5);
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
